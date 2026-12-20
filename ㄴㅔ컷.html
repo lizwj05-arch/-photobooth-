@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>FOUR — 네 컷 스튜디오</title>
+<style>
+*{box-sizing:border-box}body{background:#161616;color:#faf8f0;margin:0;font:16px -apple-system,BlinkMacSystemFont,sans-serif}header,main,footer{max-width:1440px;margin:auto;padding:22px 4vw;display:flex;gap:24px;align-items:center;justify-content:space-between}header{border-bottom:1px solid #373737}b{font:bold 30px Arial;letter-spacing:-2px}small,footer,p{color:#bcbcb9;line-height:1.55}small{font:12px monospace;letter-spacing:2px}em{color:#cfff6a;font-style:normal}section{width:100%;position:relative;background:#252527;border-radius:20px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center}aside{width:330px;flex:none}h1{letter-spacing:-1px;font-size:29px;margin:12px 0}video,canvas{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}canvas{object-fit:contain}#clock{position:absolute;font:bold 130px Arial;text-shadow:0 2px 20px #333}button,select,.btn{display:block;border:none;border-radius:13px;background:#353537;color:white;padding:15px 12px;width:100%;font:600 16px -apple-system,sans-serif;margin:10px 0;cursor:pointer;text-align:center;text-decoration:none}.go{background:#cfff6a;color:#171817;padding:20px}button:disabled{opacity:.42}input{accent-color:#cfff6a}input[type=range]{width:100%;margin:16px 0}label{display:block;margin-top:16px}#status{min-height:46px;font-size:15px}#empty{text-align:center}#empty strong{display:block;font:bold 82px Arial;color:#cfff6a;letter-spacing:-6px}footer{font-size:13px}#thumbs{display:flex;gap:7px;margin:15px 0}#thumbs i{flex:1;height:5px;background:#494949;border-radius:5px}#thumbs .on{background:#cfff6a}[hidden]{display:none!important}
+@media(max-width:930px){main{flex-direction:column}aside{width:100%}section{max-height:53vh}main,header{padding:15px 5vw}h1{font-size:24px}small{font-size:10px}}
+@media print{body,main,section{padding:0;margin:0;background:white;display:block;width:100%;max-height:none;aspect-ratio:auto}aside,header,footer,#empty,video,#clock{display:none!important}canvas{position:static;display:block;width:100%;height:auto}@page{size:4in 6in;margin:0}}
+</style>
+<header><b>FOUR <em>/</em> 04</b><small>SELF PHOTO STUDIO</small></header>
+<main><section>
+<div id="empty"><strong>04</strong>네 번의 순간, 두 장의 사진</div>
+<video id="live" playsinline muted autoplay hidden></video><canvas id="sheet" width="1200" height="1800" hidden></canvas><div id="clock"></div>
+</section><aside>
+<small id="step">01 / CAPTURE</small>
+<div id="setup">
+<h1>네 컷 촬영</h1>
+<button id="connect">카메라 연결 · 새로고침</button>
+<select id="devices" aria-label="카메라 선택" hidden></select>
+<label><input type="checkbox" id="mirror" checked> 좌우 반전</label>
+<select id="delay" aria-label="촬영 간격"><option value="3">3초마다 촬영</option><option value="5" selected>5초마다 촬영</option><option value="8">8초마다 촬영</option></select>
+<button class="go" id="start" disabled>촬영 시작</button>
+<label class="btn">앨범에서 사진 4장 선택<input type="file" id="pick" multiple accept="image/*" hidden></label>
+</div>
+<div id="thumbs"><i></i><i></i><i></i><i></i></div>
+<div id="edit" hidden>
+<h1>마음에 드는 농도로</h1>
+<label>AI 피부 보정　<em id="pct">45%</em><input type="range" id="strength" value="45" min="0" max="100"></label>
+<select id="paper" aria-label="프레임 색상"><option value="#fffdf7">밀크 화이트</option><option value="#181818">차콜 블랙</option><option value="#ffd9e3">체리 블라썸</option><option value="#daedff">스카이 블루</option></select>
+<button class="go" id="save">공유 · 사진 저장</button>
+<button onclick="window.print()">프린트　4 × 6 in</button>
+</div>
+<p id="status" role="status">캐논을 USB로 연결한 뒤 카메라를 선택하세요. 앨범 사진으로도 체험할 수 있어요.</p>
+<button id="reset" hidden>취소하고 처음으로</button>
+</aside></main>
+<footer>사진은 이 기기에서 처리합니다. 얼굴 분석 모델은 인터넷에서 불러옵니다.</footer>
+<script type="module">
+const $=id=>document.getElementById(id), v=$('live'), sheet=$('sheet'), ctx=sheet.getContext('2d')
+let stream, token=0, raw=[], effects=[], model, stamp
+const say=t=>$('status').textContent=t
+function close(){stream?.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;v.hidden=true;$('start').disabled=true}
+function flip(){v.style.transform=$('mirror').checked?'scaleX(-1)':'none'}
+$('mirror').onchange=flip
+async function open(id){
+ const n=++token;close();$('connect').disabled=true;say('카메라 권한을 허용해 주세요.')
+ try{
+ const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{...(id?{deviceId:{exact:id}}:{facingMode:'user'}),width:{ideal:1920},height:{ideal:1080}}})
+ if(n!==token){s.getTracks().forEach(t=>t.stop());return}
+ stream=s;v.srcObject=s;v.hidden=false;await v.play()
+ const cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')
+ if(n!==token)return
+ const track=s.getVideoTracks()[0], settings=track.getSettings()
+ $('devices').replaceChildren(...cams.map((d,i)=>new Option(d.label||'카메라 '+(i+1),d.deviceId,false,d.deviceId===settings.deviceId)))
+ $('devices').hidden=false;$('mirror').checked=settings.facingMode==='user';flip()
+ $('start').disabled=false;say((track.label||'카메라')+' · '+v.videoWidth+' × '+v.videoHeight)
+ track.onended=()=>{if(n===token){close();say('카메라를 다시 연결하세요.')}}
+ }catch(e){if(n===token){close();say('Safari에서 HTTPS 주소를 열고 카메라 권한과 USB 연결을 확인하세요.')}}
+ finally{$('connect').disabled=false}
+}
+$('connect').onclick=()=>open()
+$('devices').onchange=e=>open(e.target.value)
+function canvas(w=1080,h=810){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function crop(img,mirror=false){
+ const w=img.videoWidth||img.naturalWidth,h=img.videoHeight||img.naturalHeight,r=Math.min(w/4,h/3)
+ if(!r)throw Error()
+ const c=canvas(),g=c.getContext('2d')
+ if(mirror){g.translate(1080,0);g.scale(-1,1)}
+ g.drawImage(img,(w-4*r)/2,(h-3*r)/2,4*r,3*r,0,0,1080,810)
+ return c
+}
+async function load(){
+ const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14'
+ const {FilesetResolver,FaceLandmarker}=await import(base+'/vision_bundle.mjs')
+ return FaceLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(base+'/wasm'),{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'},runningMode:'IMAGE',numFaces:6})
+}
+function soften(photo,faces){
+ const c=canvas(),g=c.getContext('2d'),small=canvas(240,180),a=small.getContext('2d')
+ a.drawImage(photo,0,0,240,180);g.drawImage(small,0,0,1080,810)
+ g.fillStyle='rgba(255,240,225,.09)';g.fillRect(0,0,1080,810)
+ a.clearRect(0,0,240,180)
+ for(const f of faces){
+ const path=(ids,mode)=>{a.globalCompositeOperation=mode;a.beginPath();for(const i of ids)a.lineTo(f[i].x*240,f[i].y*180);a.closePath();a.fill();a.lineWidth=2;a.stroke()}
+ path([10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109],'source-over')
+ for(const ids of [[33,160,158,133,153,144],[362,385,387,263,373,380],[70,105,107,55,52,46],[336,334,300,276,282,285],[61,37,0,267,291,314,17,84],[98,4,327,2]])path(ids,'destination-out')
+ }
+ g.globalCompositeOperation='destination-in';g.drawImage(small,0,0,1080,810)
+ small.width=0;return c
+}
+function draw(){
+ const color=$('paper').value,p=+$('strength').value
+ $('pct').textContent=p+'%';ctx.fillStyle=color;ctx.fillRect(0,0,1200,1800)
+ for(const x of [32,632]){
+ raw.forEach((c,i)=>{const y=32+418*i;ctx.drawImage(c,x,y,536,402);if(effects[i]){ctx.globalAlpha=p/100;ctx.drawImage(effects[i],x,y,536,402);ctx.globalAlpha=1}})
+ ctx.fillStyle=color==='#181818'?'white':'#181818';ctx.font='900 36px Arial';ctx.fillText('FOUR / 04',x,1753);ctx.font='26px monospace';ctx.fillText(stamp,x+375,1753)
+ }}
+$('strength').oninput=draw;$('paper').onchange=draw
+function begin(){const n=++token;$('setup').hidden=true;$('reset').hidden=false;return n}
+function add(c){raw.push(c);$('thumbs').children[raw.length-1].className='on'}
+async function finish(n){
+ close();say('AI 얼굴 분석 준비 중… 처음에는 시간이 걸려요.')
+ let msg=''
+ try{
+ model??=load()
+ const ai=await Promise.race([model,new Promise((_,reject)=>setTimeout(reject,30000))])
+ const missed=[]
+ for(let i=0;i<4;i++){
+ if(n!==token)return
+ say('얼굴 분석 중　'+(i+1)+' / 4');await new Promise(r=>setTimeout(r,20));if(n!==token)return
+ const faces=ai.detect(raw[i]).faceLandmarks
+ if(faces.length)effects[i]=soften(raw[i],faces);else missed.push(i+1)
+ }
+ msg=missed.length?'얼굴 미검출로 원본 유지 · '+missed.join(', ')+'번':'피부 보정을 0%로 내리면 원본을 볼 수 있어요.'
+ }catch(e){if(n!==token)return;console.error(e);model=null;effects=[];msg='AI 로딩 또는 분석 실패 · 원본으로 완성했어요. 인터넷 연결을 확인하세요.'}
+ if(n!==token)return
+ $('strength').disabled=!effects.some(Boolean);if($('strength').disabled)$('strength').value=0
+ stamp=new Date().toLocaleDateString('sv-SE');draw();sheet.hidden=false;$('empty').hidden=true;$('edit').hidden=false;$('step').textContent='02 / PRINT';$('reset').textContent='사진 지우고 처음으로';say(msg)
+}
+$('start').onclick=async()=>{
+ const n=begin()
+ for(let i=0;i<4;i++){
+ say((i+1)+' / 4　숫자가 사라질 때 촬영해요.')
+ for(let j=+$('delay').value;j>0;j--){$('clock').textContent=j;await new Promise(r=>setTimeout(r,1000));if(n!==token)return}
+ $('clock').textContent=''
+ try{if(!stream?.active||v.readyState<2||v.paused||document.hidden||stream.getVideoTracks()[0].muted)throw Error();add(crop(v,$('mirror').checked))}
+ catch{say('영상이 멈췄어요. 처음으로 돌아가서 재연결하세요.');close();return}
+ }
+ await finish(n)
+}
+$('pick').onchange=async e=>{
+ const files=[...e.target.files];e.target.value=''
+ if(files.length!==4){say('사진을 정확히 4장 선택하세요.');return}
+ const n=begin();close();say('사진 불러오는 중…')
+ for(const file of files){
+ const img=new Image(),url=URL.createObjectURL(file)
+ try{img.src=url;await img.decode();if(n!==token)return;add(crop(img))}
+ catch{if(n===token)say('사진을 읽지 못했어요. JPEG로 다시 시도하세요.');return}
+ finally{URL.revokeObjectURL(url)}
+ }
+ await finish(n)
+}
+$('save').onclick=async()=>{
+ const file=new File([await new Promise(r=>sheet.toBlob(r,'image/jpeg',.96))],'four.jpg',{type:'image/jpeg'})
+ try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+$('reset').onclick=()=>{close();location.reload()}
+window.addEventListener('pagehide',close)
+</script></html>
